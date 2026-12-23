@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#16a34a" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>M-Pesa Prompter</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --card: #131c2e;
+      --border: #22304a;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --green: #16a34a;
+      --green-dark: #15803d;
+      --red: #ef4444;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 16px;
+    }
+    .app { width: 100%; max-width: 420px; }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      padding: 4px 2px;
+    }
+    header h1 { font-size: 1.25rem; margin: 0; font-weight: 700; }
+    .badge {
+      font-size: 0.7rem;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: rgba(22, 163, 74, 0.2);
+      color: #4ade80;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+    input {
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #0d1526;
+      color: var(--text);
+      font-size: 1.05rem;
+      margin-bottom: 14px;
+      outline: none;
+    }
+    input:focus { border-color: var(--green); }
+    button {
+      width: 100%;
+      padding: 16px;
+      border: none;
+      border-radius: 14px;
+      background: var(--green);
+      color: #fff;
+      font-size: 1.05rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button:active { background: var(--green-dark); transform: scale(0.99); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .status-box {
+      display: none;
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      line-height: 1.4;
+      border: 1px solid var(--border);
+    }
+    .status-box.pending { display: block; background: rgba(245, 158, 11, 0.12); color: #fcd34d; border-color: rgba(245, 158, 11, 0.3); }
+    .status-box.paid { display: block; background: rgba(22, 163, 74, 0.15); color: #86efac; border-color: rgba(22, 163, 74, 0.4); }
+    .status-box.failed { display: block; background: rgba(239, 68, 68, 0.12); color: #fca5a5; border-color: rgba(239, 68, 68, 0.3); }
+    .history-title {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin: 0 0 10px 4px;
+      font-weight: 600;
+    }
+    .tx-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .tx-item:last-child { border-bottom: none; padding-bottom: 0; }
+    .tx-phone { font-size: 0.95rem; font-weight: 600; }
+    .tx-ref { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .tx-right { text-align: right; }
+    .tx-amount { font-size: 0.95rem; font-weight: 700; }
+    .tx-status { font-size: 0.72rem; font-weight: 600; margin-top: 2px; }
+    .s-PAID { color: #4ade80; }
+    .s-FAILED { color: #f87171; }
+    .s-PENDING { color: #fbbf24; }
+    .empty { font-size: 0.85rem; color: var(--muted); text-align: center; padding: 12px 0; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>M-Pesa Prompter</h1>
+      <span class="badge">STK PUSH</span>
+    </header>
+
+    <form id="payForm" class="card">
+      <label for="phone">Customer Phone Number</label>
+      <input id="phone" type="tel" inputmode="numeric" placeholder="0712 345 678" required />
+
+      <label for="amount">Amount (KES)</label>
+      <input id="amount" type="number" inputmode="numeric" min="1" step="1" placeholder="100" required />
+
+      <label for="ref">Reference / Reason (max 12 chars)</label>
+      <input id="ref" type="text" maxlength="12" placeholder="Order 101" value="Payment" />
+
+      <button type="submit" id="sendBtn">Send M-Pesa Prompt</button>
+      <div id="statusBox" class="status-box"></div>
+    </form>
+
+    <div class="card">
+      <p class="history-title">Recent Prompts</p>
+      <div id="history"></div>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('payForm');
+    const sendBtn = document.getElementById('sendBtn');
+    const statusBox = document.getElementById('statusBox');
+    const historyEl = document.getElementById('history');
+    let pollTimer = null;
+
+    function loadHistory() {
+      return JSON.parse(localStorage.getItem('mpesa_history') || '[]');
+    }
+
+    function saveHistory(list) {
+      localStorage.setItem('mpesa_history', JSON.stringify(list.slice(0, 15)));
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const list = loadHistory();
+      if (!list.length) {
+        historyEl.innerHTML = '<div class="empty">No prompts sent yet.</div>';
+        return;
+      }
+      historyEl.innerHTML = list.map(item => `
+        <div class="tx-item">
+          <div>
+            <div class="tx-phone">${item.phone}</div>
+            <div class="tx-ref">${item.accountRef}${item.receipt ? ' • ' + item.receipt : ''}</div>
+          </div>
+          <div class="tx-right">
+            <div class="tx-amount">KES ${item.amount}</div>
+            <div class="tx-status s-${item.status}">${item.status}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function showStatus(type, text) {
+      statusBox.className = `status-box ${type}`;
+      statusBox.textContent = text;
+    }
+
+    function updateHistoryItem(checkoutId, updates) {
+      const list = loadHistory();
+      const idx = list.findIndex(x => x.checkoutId === checkoutId);
+      if (idx !== -1) {
+        list[idx] = { ...list[idx], ...updates };
+        saveHistory(list);
+      }
+    }
+
+    function startPolling(checkoutId) {
+      let attempts = 0;
+      clearInterval(pollTimer);
+      pollTimer = setInterval(async () => {
+        attempts++;
+        if (attempts > 16) {
+          clearInterval(pollTimer);
+          showStatus('failed', 'Timed out waiting for PIN. You can resend the prompt.');
+          updateHistoryItem(checkoutId, { status: 'FAILED' });
+          sendBtn.disabled = false;
+          return;
+        }
+        try {
+          const res = await fetch('/query', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ checkoutId }),
+          });
+          const data = await res.json();
+          if (data.status === 'PAID') {
+            clearInterval(pollTimer);
+            showStatus('paid', `Paid! ${data.receipt ? 'Receipt: ' + data.receipt : data.message}`);
+            updateHistoryItem(checkoutId, { status: 'PAID', receipt: data.receipt || null });
+            sendBtn.disabled = false;
+          } else if (data.status === 'FAILED') {
+            clearInterval(pollTimer);
+            showStatus('failed', data.message || 'Customer cancelled or payment failed.');
+            updateHistoryItem(checkoutId, { status: 'FAILED' });
+            sendBtn.disabled = false;
+          }
+        } catch (_) {}
+      }, 4000);
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const phone = document.getElementById('phone').value.trim();
+      const amount = document.getElementById('amount').value.trim();
+      const accountRef = document.getElementById('ref').value.trim() || 'Payment';
+
+      sendBtn.disabled = true;
+      showStatus('pending', 'Sending STK Push prompt...');
+
+      try {
+        const res = await fetch('/stkpush', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone, amount, accountRef }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to send prompt');
+
+        showStatus('pending', 'Prompt sent! Waiting for customer to enter M-Pesa PIN...');
+        const list = loadHistory();
+        list.unshift({
+          checkoutId: data.checkoutId,
+          phone,
+          amount,
+          accountRef,
+          status: 'PENDING',
+          receipt: null,
+        });
+        saveHistory(list);
+        startPolling(data.checkoutId);
+      } catch (err) {
+        showStatus('failed', err.message);
+        sendBtn.disabled = false;
+      }
+    });
+
+    renderHistory();
+  </script>
+</body>
+</html>
